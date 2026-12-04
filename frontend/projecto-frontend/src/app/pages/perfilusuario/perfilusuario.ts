@@ -9,8 +9,8 @@ import { ImagenUrlPipe } from '../../pipes/imagen-url-pipe';
   selector: 'app-perfil-usuario',
   standalone: true,
   imports: [CommonModule, RouterLink, ImagenUrlPipe],
-  templateUrl: './perfil-usuario.html',
-  styleUrl: './perfil-usuario.css'
+  templateUrl: './perfilusuario.html',
+  styleUrl: './perfilusuario.css'
 })
 export class PerfilUsuarioComponent implements OnInit {
 
