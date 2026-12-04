@@ -15,6 +15,8 @@
   <!-- Contenido de texto -->
   <h4 class="titulo-publicacion">{{ post().titulo }}</h4>
   <p>{{ post().descripcion | textoCorto:180 }}</p>
+  <p>Nombre: {{ post().usuario?.nombre }}</p>
+<p>ID: {{ post().usuario?._id }}</p>
 
   <!-- 🖼️ Imagen de la publicación -->
   @if (post().imagen_publicacion) {
