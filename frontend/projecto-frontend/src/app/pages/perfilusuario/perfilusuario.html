@@ -1,0 +1,64 @@
+
+@if (isLoading()) {
+  <p>Cargando perfil...</p>
+} @else if (usuarioData()) {
+
+  <section class="perfil">
+
+    <h2>
+      Perfil de {{ usuarioData().nombre }}
+    </h2>
+
+    <p>
+      <strong>Nombre:</strong>
+      {{ usuarioData().nombre }}
+    </p>
+
+    <p>
+      <strong>Apellido:</strong>
+      {{ usuarioData().apellido }}
+    </p>
+
+    <p>
+      <strong>Usuario:</strong>
+      {{ usuarioData().nombre_usuario }}
+    </p>
+
+    <p>
+      <strong>Descripción:</strong>
+      {{ usuarioData().descripcion_breve || 'Sin descripción' }}
+    </p>
+
+  </section>
+
+  <section class="publicaciones">
+    <h3>Últimas publicaciones</h3>
+
+    @if (publicaciones().length > 0) {
+      @for (post of publicaciones(); track post._id) {
+
+        <article class="publicacion">
+          <h4>{{ post.titulo }}</h4>
+          <p>{{ post.descripcion }}</p>
+
+          @if (post.imagen_publicacion) {
+            <img
+              [src]="post.imagen_publicacion | imagenUrl:'post'"
+              alt="Imagen de publicación"
+              style="max-width: 100%;"
+            />
+          }
+
+        </article>
+
+      }
+    } @else {
+      <p>Este usuario todavía no tiene publicaciones.</p>
+    }
+  </section>
+
+} @else {
+  <p>No se pudo encontrar el perfil.</p>
+}
+
+<a routerLink="/publicaciones">Volver a publicaciones</a>

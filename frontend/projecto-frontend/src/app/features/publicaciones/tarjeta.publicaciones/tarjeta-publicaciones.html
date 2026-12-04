@@ -2,9 +2,15 @@
   
   <!-- Cabecera de la publicación -->
   <div class="header">
-    <strong>&#64;{{ post().usuario?.nombre || 'Usuario' }}</strong>
-    <span class="fecha">{{ post().createdAt | fechaRelativa }}</span>
-  </div>
+  <strong
+    [routerLink]="['/perfil', post().usuario?._id]"
+    (click)="$event.stopPropagation()"
+    style="cursor: pointer;">
+    &#64;{{ post().usuario?.nombre || 'Usuario' }}
+  </strong>
+
+  <span class="fecha">{{ post().createdAt | fechaRelativa }}</span>
+</div>
 
   <!-- Contenido de texto -->
   <h4 class="titulo-publicacion">{{ post().titulo }}</h4>

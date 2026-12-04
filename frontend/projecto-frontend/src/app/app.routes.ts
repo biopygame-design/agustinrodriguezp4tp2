@@ -8,7 +8,7 @@ import { authGuard } from './core/guards/authguard/authguard';
 import { CrearUsuarioAdminComponent } from './features/crear-usuario-admin/crear-usuario-admin';
 import { Estadisticas } from './features/estadisticas/estadisticas';
 import { adminGuard } from './core/guards/admin-guard/admin-guard';
-
+import { PerfilUsuarioComponent } from './pages/perfilusuario/perfilusuario';
 export const routes: Routes = [
   { path: 'login', component: Login, pathMatch: 'full' },
   { path: 'register', component: Register, pathMatch: 'full' },
@@ -54,6 +54,20 @@ export const routes: Routes = [
     import('./features/estadisticas/estadisticas')
       .then(m => m.Estadisticas),
   canActivate: [authGuard,adminGuard]
+},
+{
+  path: 'perfil/:id',
+  loadComponent: () =>
+    import('./pages/miperfil/miperfil')
+      .then(m => m.MiPerfilComponent),
+  canActivate: [authGuard]
+},
+{
+  path: 'perfil/:id',
+  loadComponent: () =>
+    import('./pages/perfilusuario/perfilusuario')
+      .then(m => m.PerfilUsuarioComponent),
+  canActivate: [authGuard]
 },
 
 ];
