@@ -3,12 +3,16 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
-import { ImagenUrlPipe } from '../../pipes/imagen-url-pipe';
+import { TarjetaPublicaciones } from '../../features/publicaciones/tarjeta.publicaciones/tarjeta-publicaciones';
 
 @Component({
   selector: 'app-perfil-usuario',
   standalone: true,
-  imports: [CommonModule, RouterLink, ImagenUrlPipe],
+  imports: [
+    CommonModule,
+    RouterLink,
+    TarjetaPublicaciones
+  ],
   templateUrl: './perfilusuario.html',
   styleUrl: './perfilusuario.css'
 })
@@ -21,6 +25,8 @@ export class PerfilUsuarioComponent implements OnInit {
   publicaciones = signal<any[]>([]);
   isLoading = signal<boolean>(true);
 
+  idUsuarioActual = '';
+
   ngOnInit(): void {
     this.route.paramMap.subscribe(params => {
       const id = params.get('id');
@@ -32,6 +38,7 @@ export class PerfilUsuarioComponent implements OnInit {
   }
 
   cargarPerfil(id: string): void {
+    this.idUsuarioActual = id;
     this.isLoading.set(true);
 
     this.http.get<any>(
