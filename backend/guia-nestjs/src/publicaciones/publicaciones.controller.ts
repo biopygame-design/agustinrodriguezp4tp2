@@ -1,12 +1,28 @@
-import { Body, Controller, Get, Param, Post, UseInterceptors, UploadedFile, Delete, Query, UseGuards, Req } from '@nestjs/common';
+
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  UseInterceptors,
+  UploadedFile,
+  Delete,
+  Query,
+  UseGuards,
+  Req,
+  Put,
+  ForbiddenException
+} from '@nestjs/common';
+
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { extname } from 'path';
+
 import { PublicacionesService } from './publicaciones.service';
 import { CreatePublicacionDto } from './dto/create-publicacion.dto/create-publicacion.dto';
-import { Put } from '@nestjs/common';
 import { AuthGuard } from '../auth/auth-guard';
-import { ForbiddenException } from '@nestjs/common';
+
 @Controller('publicaciones')
 export class PublicacionesController {
   constructor(private readonly publicacionesService: PublicacionesService) {}
@@ -16,7 +32,7 @@ export class PublicacionesController {
     @Query('orden') orden?: string,
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
-  ) { 
+  ) {
     console.log('🔍 Parámetros de paginación -> Limit:', limit, '| Offset:', offset);
     return this.publicacionesService.listar(orden, limit, offset);
   }
@@ -39,71 +55,88 @@ export class PublicacionesController {
   ) {
     const datosFinales = {
       ...datos,
-      imagen_publicacion: file ? file.filename : null, 
+      imagen_publicacion: file ? file.filename : null,
     };
+
     return await this.publicacionesService.crear(datosFinales);
   }
 
-  // 📂 1. RUTAS ESPECÍFICAS CON ID PRIMERO (Para que NestJS no las confunda)
+  // PERFIL DE USUARIO
   @Get('perfil/:id')
   async obtenerPerfil(@Param('id') id: string) {
     return await this.publicacionesService.obtenerPerfilUsuario(id);
   }
-  // 📊 ESTADÍSTICAS: publicaciones por usuario
-@Get('estadisticas/publicaciones-por-usuario')
-@UseGuards(AuthGuard)
-async publicacionesPorUsuario(
-  @Query('fechaInicio') fechaInicio: string,
-  @Query('fechaFin') fechaFin: string,
-  @Req() req: any
-) {
-  await this.validarAdmin(req);
 
-  return this.publicacionesService.estadisticasPublicacionesPorUsuario(
-    fechaInicio,
-    fechaFin
-  );
-}
+  // REGISTRAR VISITA AL PERFIL
+  @Post('perfil/:id/visita')
+  @UseGuards(AuthGuard)
+  async registrarVisita(
+    @Param('id') perfilVisitadoId: string,
+    @Req() req: any
+  ) {
+    const visitanteId = req.user.sub || req.user.id || req.user._id;
 
-// 📊 ESTADÍSTICAS: cantidad total de comentarios
-@Get('estadisticas/cantidad-comentarios')
-@UseGuards(AuthGuard)
-async cantidadComentarios(
-  @Query('fechaInicio') fechaInicio: string,
-  @Query('fechaFin') fechaFin: string,
-  @Req() req: any
-) {
-  await this.validarAdmin(req);
+    return await this.publicacionesService.registrarVisitaPerfil(
+      visitanteId,
+      perfilVisitadoId
+    );
+  }
 
-  return this.publicacionesService.estadisticasCantidadComentarios(
-    fechaInicio,
-    fechaFin
-  );
-}
+  // ESTADÍSTICAS: publicaciones por usuario
+  @Get('estadisticas/publicaciones-por-usuario')
+  @UseGuards(AuthGuard)
+  async publicacionesPorUsuario(
+    @Query('fechaInicio') fechaInicio: string,
+    @Query('fechaFin') fechaFin: string,
+    @Req() req: any
+  ) {
+    await this.validarAdmin(req);
 
-// 📊 ESTADÍSTICAS: comentarios por publicación
-@Get('estadisticas/comentarios-por-publicacion')
-@UseGuards(AuthGuard)
-async comentariosPorPublicacion(
-  @Query('fechaInicio') fechaInicio: string,
-  @Query('fechaFin') fechaFin: string,
-  @Req() req: any
-) {
-  await this.validarAdmin(req);
+    return this.publicacionesService.estadisticasPublicacionesPorUsuario(
+      fechaInicio,
+      fechaFin
+    );
+  }
 
-  return this.publicacionesService.estadisticasComentariosPorPublicacion(
-    fechaInicio,
-    fechaFin
-  );
-}
+  // ESTADÍSTICAS: cantidad total de comentarios
+  @Get('estadisticas/cantidad-comentarios')
+  @UseGuards(AuthGuard)
+  async cantidadComentarios(
+    @Query('fechaInicio') fechaInicio: string,
+    @Query('fechaFin') fechaFin: string,
+    @Req() req: any
+  ) {
+    await this.validarAdmin(req);
 
-  // 📌 2. RUTA GENERAL DE DETALLE POR ID
+    return this.publicacionesService.estadisticasCantidadComentarios(
+      fechaInicio,
+      fechaFin
+    );
+  }
+
+  // ESTADÍSTICAS: comentarios por publicación
+  @Get('estadisticas/comentarios-por-publicacion')
+  @UseGuards(AuthGuard)
+  async comentariosPorPublicacion(
+    @Query('fechaInicio') fechaInicio: string,
+    @Query('fechaFin') fechaFin: string,
+    @Req() req: any
+  ) {
+    await this.validarAdmin(req);
+
+    return this.publicacionesService.estadisticasComentariosPorPublicacion(
+      fechaInicio,
+      fechaFin
+    );
+  }
+
+  // DETALLE DE PUBLICACIÓN
   @Get(':id')
   async obtenerPorId(@Param('id') id: string) {
     return await this.publicacionesService.obtenerPorId(id);
   }
 
-  // 💬 3. SUB-RUTAS Y ACCIONES DEPENDIENTES DE UN POST ID
+  // COMENTARIOS
   @Get(':id/comentarios')
   async obtenerComentarios(
     @Param('id') id: string,
@@ -122,69 +155,77 @@ async comentariosPorPublicacion(
     return await this.publicacionesService.agregarComentario(id, usuarioId, texto);
   }
 
+  // LIKES
   @Post(':id/like')
-async agregarLike(
-  @Param('id') id: string,
-  @Body('usuarioId') usuarioId: string
-) {
-  return await this.publicacionesService.agregarLike(id, usuarioId);
-}
+  async agregarLike(
+    @Param('id') id: string,
+    @Body('usuarioId') usuarioId: string
+  ) {
+    return await this.publicacionesService.agregarLike(id, usuarioId);
+  }
 
-@Delete(':id/like')
-async eliminarLike(
-  @Param('id') id: string,
-  @Body('usuarioId') usuarioId: string
-) {
-  return await this.publicacionesService.eliminarLike(id, usuarioId);
-}
+  @Delete(':id/like')
+  async eliminarLike(
+    @Param('id') id: string,
+    @Body('usuarioId') usuarioId: string
+  ) {
+    return await this.publicacionesService.eliminarLike(id, usuarioId);
+  }
 
+  // ELIMINAR PUBLICACIÓN
   @Delete(':id')
   async eliminar(
-    @Param('id') id: string, 
+    @Param('id') id: string,
     @Body('usuarioId') usuarioId: string
   ) {
     return await this.publicacionesService.eliminar(id, usuarioId);
   }
+
+  // MODIFICAR COMENTARIO
   @Put(':postId/comentarios/:comentarioId')
-  @UseGuards(AuthGuard) // Asegurate de tener tu guard de autenticación
+  @UseGuards(AuthGuard)
   async actualizarComentario(
     @Param('postId') postId: string,
     @Param('comentarioId') comentarioId: string,
     @Body('texto') texto: string,
-    @Req() req: any // O tu decorador para extraer el usuario autenticado del token
+    @Req() req: any
   ) {
-    console.log('🚀 RUTA PUT EJECUTADA');
-    console.log('POST:', postId);
-    console.log('COMENTARIO:', comentarioId);
-    console.log('USUARIO:', req.user);
-    const usuarioId = req.user.sub || req.user.id; // Depende de cómo armes el payload del JWT
-    return await this.publicacionesService.modificarComentario(postId, comentarioId, usuarioId, texto);
+    const usuarioId = req.user.sub || req.user.id;
+
+    return await this.publicacionesService.modificarComentario(
+      postId,
+      comentarioId,
+      usuarioId,
+      texto
+    );
   }
+
+  // ELIMINAR COMENTARIO
   @Delete(':postId/comentarios/:comentarioId')
-@UseGuards(AuthGuard)
-async eliminarComentario(
-  @Param('postId') postId: string,
-  @Param('comentarioId') comentarioId: string,
-  @Req() req: any
-) {
-  const usuarioId = req.user.sub || req.user.id;
+  @UseGuards(AuthGuard)
+  async eliminarComentario(
+    @Param('postId') postId: string,
+    @Param('comentarioId') comentarioId: string,
+    @Req() req: any
+  ) {
+    const usuarioId = req.user.sub || req.user.id;
 
-  return await this.publicacionesService.eliminarComentario(
-    postId,
-    comentarioId,
-    usuarioId
-  );
-}
-private async validarAdmin(req: any) {
-  const usuarioId = req.user?.sub || req.user?.id || req.user?._id;
-
-  if (!usuarioId) {
-    throw new ForbiddenException('Usuario no autorizado');
+    return await this.publicacionesService.eliminarComentario(
+      postId,
+      comentarioId,
+      usuarioId
+    );
   }
 
-  await this.publicacionesService.verificarAdmin(usuarioId);
+  private async validarAdmin(req: any) {
+    const usuarioId = req.user?.sub || req.user?.id || req.user?._id;
 
-  return usuarioId;
-}
+    if (!usuarioId) {
+      throw new ForbiddenException('Usuario no autorizado');
+    }
 
+    await this.publicacionesService.verificarAdmin(usuarioId);
+
+    return usuarioId;
+  }
 }

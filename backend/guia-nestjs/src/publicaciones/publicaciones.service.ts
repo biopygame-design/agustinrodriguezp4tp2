@@ -1,58 +1,71 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  BadRequestException
+} from '@nestjs/common';
+
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
+
 import { Publicacion } from './publicaciones.schema';
 import { Usuario } from '../usuarios/usuario.schema';
- import { BadRequestException } from '@nestjs/common';
+import { VisitaPerfil } from './visita-perfil.schema/visita-perfil.schema';
 
 @Injectable()
 export class PublicacionesService {
   constructor(
-    @InjectModel(Publicacion.name) 
+    @InjectModel(Publicacion.name)
     private readonly publicacionModel: Model<Publicacion>,
-    @InjectModel(Usuario.name) 
-    private readonly usuarioModel: Model<Usuario>
+
+    @InjectModel(Usuario.name)
+    private readonly usuarioModel: Model<Usuario>,
+
+    @InjectModel(VisitaPerfil.name)
+    private readonly visitaPerfilModel: Model<VisitaPerfil>
   ) {}
 
-  async listar(orden: string = 'fecha', limitStr?: string, offsetStr?: string) {
+  async listar(
+    orden: string = 'fecha',
+    limitStr?: string,
+    offsetStr?: string
+  ) {
     console.log('🚨 VALOR CRUDO DE ORDEN:', JSON.stringify(orden));
-    
+
     const ordenLimpio = orden ? orden.trim().toLowerCase() : 'fecha';
     const limit = limitStr ? parseInt(limitStr, 10) : 10;
     const offset = offsetStr ? parseInt(offsetStr, 10) : 0;
 
     if (ordenLimpio === 'likes') {
       const publicaciones = await this.publicacionModel.aggregate([
-        { 
-          $match: { activo: { $ne: false } } 
-        },
-        { 
-          $addFields: { 
-            totalLikes: { $size: { $ifNull: ["$me_gusta", []] } } 
-          } 
+        { $match: { activo: { $ne: false } } },
+        {
+          $addFields: {
+            totalLikes: { $size: { $ifNull: ['$me_gusta', []] } }
+          }
         },
         { $sort: { totalLikes: -1, _id: -1 } },
-        { $skip: offset }, 
-        { $limit: limit }, 
+        { $skip: offset },
+        { $limit: limit }
       ]);
 
       return await this.publicacionModel.populate(publicaciones, {
         path: 'usuario',
-        select: '-contrasena',
+        select: '-contrasena'
       });
     }
 
     return await this.publicacionModel
       .find({ activo: { $ne: false } })
       .sort({ _id: -1 })
-      .skip(offset)   
-      .limit(limit)   
+      .skip(offset)
+      .limit(limit)
       .populate('usuario', '-contrasena')
       .lean()
       .exec();
   }
 
-  // 🔍 Obtener una publicación individual por ID
   async obtenerPorId(id: string) {
     if (!Types.ObjectId.isValid(id)) {
       throw new NotFoundException('ID de publicación inválido');
@@ -71,8 +84,11 @@ export class PublicacionesService {
     return publicacion;
   }
 
-  // 💬 Obtener comentarios paginados de una publicación
-  async obtenerComentarios(postId: string, limitStr?: string, offsetStr?: string) {
+  async obtenerComentarios(
+    postId: string,
+    limitStr?: string,
+    offsetStr?: string
+  ) {
     if (!Types.ObjectId.isValid(postId)) {
       throw new NotFoundException('ID de publicación inválido');
     }
@@ -83,12 +99,12 @@ export class PublicacionesService {
 
     const resultado = await this.publicacionModel.aggregate([
       { $match: { _id: objectId, activo: { $ne: false } } },
-      { 
-        $project: { 
-          comentarios: { 
-            $slice: [{ $ifNull: ["$comentarios", []] }, offset, limit] 
-          } 
-        } 
+      {
+        $project: {
+          comentarios: {
+            $slice: [{ $ifNull: ['$comentarios', []] }, offset, limit]
+          }
+        }
       }
     ]);
 
@@ -104,13 +120,20 @@ export class PublicacionesService {
     });
   }
 
-  // ✍️ Agregar un comentario (Tipado como `any` para evitar conflictos de TypeScript en el build)
-  async agregarComentario(postId: string, usuarioId: string, texto: string) {
-    if (!Types.ObjectId.isValid(postId) || !Types.ObjectId.isValid(usuarioId)) {
+  async agregarComentario(
+    postId: string,
+    usuarioId: string,
+    texto: string
+  ) {
+    if (
+      !Types.ObjectId.isValid(postId) ||
+      !Types.ObjectId.isValid(usuarioId)
+    ) {
       throw new NotFoundException('IDs inválidos');
     }
 
     const publicacion: any = await this.publicacionModel.findById(postId);
+
     if (!publicacion || publicacion.activo === false) {
       throw new NotFoundException('Publicación no encontrada');
     }
@@ -139,140 +162,186 @@ export class PublicacionesService {
   }
 
   async crear(createPublicacionDto: any) {
-    if (createPublicacionDto.usuario && typeof createPublicacionDto.usuario === 'string') {
-      createPublicacionDto.usuario = new Types.ObjectId(createPublicacionDto.usuario);
+    if (
+      createPublicacionDto.usuario &&
+      typeof createPublicacionDto.usuario === 'string'
+    ) {
+      createPublicacionDto.usuario = new Types.ObjectId(
+        createPublicacionDto.usuario
+      );
     }
 
     const nuevaPublicacion = new this.publicacionModel(createPublicacionDto);
     return await nuevaPublicacion.save();
   }
 
-  
-async obtenerPerfilUsuario(id: string) {
-  if (!Types.ObjectId.isValid(id)) {
-    throw new NotFoundException('ID de usuario inválido');
+  async obtenerPerfilUsuario(id: string) {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new NotFoundException('ID de usuario inválido');
+    }
+
+    const objectId = new Types.ObjectId(id);
+
+    const usuario = await this.usuarioModel
+      .findById(objectId)
+      .select('-contrasena')
+      .lean()
+      .exec();
+
+    if (!usuario) {
+      throw new NotFoundException('Usuario no encontrado');
+    }
+
+    const publicaciones = await this.publicacionModel
+      .find({
+        usuario: objectId,
+        activo: { $ne: false }
+      })
+      .sort({ createdAt: -1 })
+      .limit(3)
+      .lean()
+      .exec();
+
+    return {
+      usuario,
+      publicaciones
+    };
   }
 
-  const objectId = new Types.ObjectId(id);
-
-  const usuario = await this.usuarioModel
-    .findById(objectId)
-    .select('-contrasena')
-    .lean()
-    .exec();
-
-  if (!usuario) {
-    throw new NotFoundException('Usuario no encontrado');
-  }
-
-  const publicaciones = await this.publicacionModel
-    .find({
-      usuario: objectId,
-      activo: { $ne: false }
-    })
-    .sort({ createdAt: -1 })
-    .limit(3)
-    .lean()
-    .exec();
-
-  return {
-    usuario,
-    publicaciones
-  };
-}
-
-  
-// 
-
-// POST: agregar Me gusta
-async agregarLike(postId: string, usuarioId: string) {
-  if (
-    !Types.ObjectId.isValid(postId) ||
-    !Types.ObjectId.isValid(usuarioId)
+  // Registrar visita al perfil de otro usuario
+  async registrarVisitaPerfil(
+    visitanteId: string,
+    perfilVisitadoId: string
   ) {
-    throw new BadRequestException('IDs inválidos');
+    if (
+      !Types.ObjectId.isValid(visitanteId) ||
+      !Types.ObjectId.isValid(perfilVisitadoId)
+    ) {
+      throw new BadRequestException('IDs inválidos');
+    }
+
+    if (visitanteId === perfilVisitadoId) {
+      return {
+        mensaje: 'No se registran visitas al propio perfil'
+      };
+    }
+
+    const perfilExiste = await this.usuarioModel.exists({
+      _id: perfilVisitadoId
+    });
+
+    if (!perfilExiste) {
+      throw new NotFoundException('Usuario no encontrado');
+    }
+
+    await this.visitaPerfilModel.create({
+      visitante: new Types.ObjectId(visitanteId),
+      perfilVisitado: new Types.ObjectId(perfilVisitadoId)
+    });
+
+    return {
+      mensaje: 'Visita registrada correctamente'
+    };
   }
 
-  const objectPostId = new Types.ObjectId(postId);
-  const objectUsuarioId = new Types.ObjectId(usuarioId);
+  // POST: agregar Me gusta
+  async agregarLike(postId: string, usuarioId: string) {
+    if (
+      !Types.ObjectId.isValid(postId) ||
+      !Types.ObjectId.isValid(usuarioId)
+    ) {
+      throw new BadRequestException('IDs inválidos');
+    }
 
-  const publicacion = await this.publicacionModel.findOneAndUpdate(
-    {
-      _id: objectPostId,
-      activo: { $ne: false }
-    },
-    {
-      $addToSet: { me_gusta: objectUsuarioId }
-    },
-    { new: true }
-  );
+    const objectPostId = new Types.ObjectId(postId);
+    const objectUsuarioId = new Types.ObjectId(usuarioId);
 
-  if (!publicacion) {
-    throw new NotFoundException('Publicación no encontrada');
-  }
+    const publicacion = await this.publicacionModel.findOneAndUpdate(
+      {
+        _id: objectPostId,
+        activo: { $ne: false }
+      },
+      {
+        $addToSet: { me_gusta: objectUsuarioId }
+      },
+      { new: true }
+    );
 
-  return publicacion;
-}
+    if (!publicacion) {
+      throw new NotFoundException('Publicación no encontrada');
+    }
 
-// DELETE: quitar Me gusta
-async eliminarLike(postId: string, usuarioId: string) {
-  if (
-    !Types.ObjectId.isValid(postId) ||
-    !Types.ObjectId.isValid(usuarioId)
-  ) {
-    throw new BadRequestException('IDs inválidos');
-  }
-
-  const objectPostId = new Types.ObjectId(postId);
-  const objectUsuarioId = new Types.ObjectId(usuarioId);
-
-  const publicacion = await this.publicacionModel.findOneAndUpdate(
-    {
-      _id: objectPostId,
-      activo: { $ne: false },
-      me_gusta: objectUsuarioId
-    },
-    {
-      $pull: { me_gusta: objectUsuarioId }
-    },
-    { new: true }
-  );
-
-  if (publicacion) {
     return publicacion;
   }
 
-  const existe = await this.publicacionModel.exists({
-    _id: objectPostId,
-    activo: { $ne: false }
-  });
+  // DELETE: quitar Me gusta
+  async eliminarLike(postId: string, usuarioId: string) {
+    if (
+      !Types.ObjectId.isValid(postId) ||
+      !Types.ObjectId.isValid(usuarioId)
+    ) {
+      throw new BadRequestException('IDs inválidos');
+    }
 
-  if (!existe) {
-    throw new NotFoundException('Publicación no encontrada');
+    const objectPostId = new Types.ObjectId(postId);
+    const objectUsuarioId = new Types.ObjectId(usuarioId);
+
+    const publicacion = await this.publicacionModel.findOneAndUpdate(
+      {
+        _id: objectPostId,
+        activo: { $ne: false },
+        me_gusta: objectUsuarioId
+      },
+      {
+        $pull: { me_gusta: objectUsuarioId }
+      },
+      { new: true }
+    );
+
+    if (publicacion) {
+      return publicacion;
+    }
+
+    const existe = await this.publicacionModel.exists({
+      _id: objectPostId,
+      activo: { $ne: false }
+    });
+
+    if (!existe) {
+      throw new NotFoundException('Publicación no encontrada');
+    }
+
+    throw new BadRequestException(
+      'No podés quitar un Me gusta que no realizaste previamente'
+    );
   }
 
-  throw new BadRequestException(
-    'No podés quitar un Me gusta que no realizaste previamente'
-  );
-}
-
-
   async eliminar(id: string, usuarioId: string) {
+    if (
+      !Types.ObjectId.isValid(id) ||
+      !Types.ObjectId.isValid(usuarioId)
+    ) {
+      throw new BadRequestException('IDs inválidos');
+    }
+
     const objectId = new Types.ObjectId(id);
     const publicacion = await this.publicacionModel.findById(objectId);
-    
+
     if (!publicacion) {
       throw new NotFoundException('Publicación no encontrada');
     }
 
     const usuarioAccion = await this.usuarioModel.findById(usuarioId);
     const rol = usuarioAccion?.rol;
-    
+
     const esAdmin = rol === 'admin' || rol === 'administrador';
-    const esCreador = publicacion.usuario.toString() === usuarioId.toString();
+    const esCreador =
+      publicacion.usuario.toString() === usuarioId.toString();
 
     if (!esCreador && !esAdmin) {
-      throw new ForbiddenException('No tenés permisos para eliminar esta publicación');
+      throw new ForbiddenException(
+        'No tenés permisos para eliminar esta publicación'
+      );
     }
 
     return await this.publicacionModel.findByIdAndUpdate(
@@ -281,128 +350,113 @@ async eliminarLike(postId: string, usuarioId: string) {
       { new: true }
     );
   }
-  // ✏️ Modificar un comentario existente (Por PUT)
-  
 
-
-async modificarComentario(
-  postId: string,
-  comentarioId: string,
-  usuarioId: string,
-  nuevoTexto: string
-) {
-  console.log('POST ID:', postId);
-  console.log('COMENTARIO ID:', comentarioId);
-  console.log('USUARIO ID:', usuarioId);
-
-  if (
-    !Types.ObjectId.isValid(postId) ||
-    !Types.ObjectId.isValid(comentarioId) ||
-    !Types.ObjectId.isValid(usuarioId)
+  async modificarComentario(
+    postId: string,
+    comentarioId: string,
+    usuarioId: string,
+    nuevoTexto: string
   ) {
-    throw new NotFoundException('IDs inválidos');
-  }
+    console.log('POST ID:', postId);
+    console.log('COMENTARIO ID:', comentarioId);
+    console.log('USUARIO ID:', usuarioId);
 
-  const publicacion: any = await this.publicacionModel.findById(postId);
+    if (
+      !Types.ObjectId.isValid(postId) ||
+      !Types.ObjectId.isValid(comentarioId) ||
+      !Types.ObjectId.isValid(usuarioId)
+    ) {
+      throw new NotFoundException('IDs inválidos');
+    }
 
-  if (!publicacion || publicacion.activo === false) {
-    throw new NotFoundException('Publicación no encontrada');
-  }
+    const publicacion: any = await this.publicacionModel.findById(postId);
 
-  console.log('COMENTARIOS:', publicacion.comentarios);
+    if (!publicacion || publicacion.activo === false) {
+      throw new NotFoundException('Publicación no encontrada');
+    }
 
-  // Buscar directamente por el identificador
-  const comentario = publicacion.comentarios.find(
-    (c: any) => c._id.toString() === comentarioId.toString()
-  );
+    const comentario = publicacion.comentarios.find(
+      (c: any) => c._id.toString() === comentarioId.toString()
+    );
 
-  console.log('COMENTARIO ENCONTRADO:', !!comentario);
+    if (!comentario) {
+      throw new NotFoundException('Comentario no encontrado');
+    }
 
-  if (!comentario) {
-    throw new NotFoundException('Comentario no encontrado');
-  }
+    const esCreadorComentario =
+      comentario.usuario.toString() === usuarioId.toString();
 
-  // Verificar que sea el autor del comentario
-  const esCreadorComentario =
-    comentario.usuario.toString() === usuarioId.toString();
+    if (!esCreadorComentario) {
+      throw new ForbiddenException(
+        'No tenés permisos para editar este comentario'
+      );
+    }
 
-  if (!esCreadorComentario) {
-    throw new ForbiddenException(
-      'No tenés permisos para editar este comentario'
+    comentario.texto = nuevoTexto;
+    comentario.editado = true;
+
+    publicacion.markModified('comentarios');
+    await publicacion.save();
+
+    await this.publicacionModel.populate(publicacion, {
+      path: 'comentarios.usuario',
+      select: '-contrasena'
+    });
+
+    return publicacion.comentarios.find(
+      (c: any) => c._id.toString() === comentarioId.toString()
     );
   }
 
-  // Modificar el comentario
-  comentario.texto = nuevoTexto;
-  comentario.editado = true;
-
-  // Asegurar que Mongoose registre los cambios
-  publicacion.markModified('comentarios');
-
-  await publicacion.save();
-
-  console.log('✅ COMENTARIO MODIFICADO CORRECTAMENTE');
-
-  await this.publicacionModel.populate(publicacion, {
-    path: 'comentarios.usuario',
-    select: '-contrasena'
-  });
-
-  return publicacion.comentarios.find(
-    (c: any) => c._id.toString() === comentarioId.toString()
-  );
-}
-
-async eliminarComentario(
-  postId: string,
-  comentarioId: string,
-  usuarioId: string
-) {
-  if (
-    !Types.ObjectId.isValid(postId) ||
-    !Types.ObjectId.isValid(comentarioId) ||
-    !Types.ObjectId.isValid(usuarioId)
+  async eliminarComentario(
+    postId: string,
+    comentarioId: string,
+    usuarioId: string
   ) {
-    throw new NotFoundException('IDs inválidos');
-  }
+    if (
+      !Types.ObjectId.isValid(postId) ||
+      !Types.ObjectId.isValid(comentarioId) ||
+      !Types.ObjectId.isValid(usuarioId)
+    ) {
+      throw new NotFoundException('IDs inválidos');
+    }
 
-  const publicacion: any = await this.publicacionModel.findById(postId);
+    const publicacion: any = await this.publicacionModel.findById(postId);
 
-  if (!publicacion || publicacion.activo === false) {
-    throw new NotFoundException('Publicación no encontrada');
-  }
+    if (!publicacion || publicacion.activo === false) {
+      throw new NotFoundException('Publicación no encontrada');
+    }
 
-  const comentario = publicacion.comentarios.find(
-    (c: any) => c._id.toString() === comentarioId.toString()
-  );
-
-  if (!comentario) {
-    throw new NotFoundException('Comentario no encontrado');
-  }
-
-  const esCreadorComentario =
-    comentario.usuario.toString() === usuarioId.toString();
-
-  if (!esCreadorComentario) {
-    throw new ForbiddenException(
-      'No tenés permisos para eliminar este comentario'
+    const comentario = publicacion.comentarios.find(
+      (c: any) => c._id.toString() === comentarioId.toString()
     );
+
+    if (!comentario) {
+      throw new NotFoundException('Comentario no encontrado');
+    }
+
+    const esCreadorComentario =
+      comentario.usuario.toString() === usuarioId.toString();
+
+    if (!esCreadorComentario) {
+      throw new ForbiddenException(
+        'No tenés permisos para eliminar este comentario'
+      );
+    }
+
+    publicacion.comentarios = publicacion.comentarios.filter(
+      (c: any) => c._id.toString() !== comentarioId.toString()
+    );
+
+    publicacion.markModified('comentarios');
+    await publicacion.save();
+
+    return {
+      mensaje: 'Comentario eliminado correctamente',
+      comentarioId
+    };
   }
 
-  publicacion.comentarios = publicacion.comentarios.filter(
-    (c: any) => c._id.toString() !== comentarioId.toString()
-  );
-
-  publicacion.markModified('comentarios');
-
-  await publicacion.save();
-
-  return {
-    mensaje: 'Comentario eliminado correctamente',
-    comentarioId
-  };
-}
-  // Validar y preparar el rango de fechas
   private obtenerRangoFechas(fechaInicio: string, fechaFin: string) {
     const inicio = /^\d{4}-\d{2}-\d{2}$/.test(fechaInicio)
       ? new Date(`${fechaInicio}T00:00:00.000Z`)
@@ -423,7 +477,6 @@ async eliminarComentario(
     return { inicio, fin };
   }
 
-  // 1. Cantidad de publicaciones por usuario
   async estadisticasPublicacionesPorUsuario(
     fechaInicio: string,
     fechaFin: string
@@ -450,9 +503,7 @@ async eliminarComentario(
           totalPublicaciones: 1
         }
       },
-      {
-        $sort: { totalPublicaciones: -1 }
-      }
+      { $sort: { totalPublicaciones: -1 } }
     ]);
 
     return await this.publicacionModel.populate(resultado, {
@@ -461,7 +512,6 @@ async eliminarComentario(
     });
   }
 
-  // 2. Cantidad total de comentarios en un período
   async estadisticasCantidadComentarios(
     fechaInicio: string,
     fechaFin: string
@@ -469,14 +519,8 @@ async eliminarComentario(
     const { inicio, fin } = this.obtenerRangoFechas(fechaInicio, fechaFin);
 
     const resultado = await this.publicacionModel.aggregate([
-      {
-        $match: {
-          activo: { $ne: false }
-        }
-      },
-      {
-        $unwind: '$comentarios'
-      },
+      { $match: { activo: { $ne: false } } },
+      { $unwind: '$comentarios' },
       {
         $match: {
           'comentarios.createdAt': {
@@ -485,9 +529,7 @@ async eliminarComentario(
           }
         }
       },
-      {
-        $count: 'totalComentarios'
-      }
+      { $count: 'totalComentarios' }
     ]);
 
     return {
@@ -495,7 +537,6 @@ async eliminarComentario(
     };
   }
 
-  // 3. Cantidad de comentarios por publicación
   async estadisticasComentariosPorPublicacion(
     fechaInicio: string,
     fechaFin: string
@@ -503,14 +544,8 @@ async eliminarComentario(
     const { inicio, fin } = this.obtenerRangoFechas(fechaInicio, fechaFin);
 
     return await this.publicacionModel.aggregate([
-      {
-        $match: {
-          activo: { $ne: false }
-        }
-      },
-      {
-        $unwind: '$comentarios'
-      },
+      { $match: { activo: { $ne: false } } },
+      { $unwind: '$comentarios' },
       {
         $match: {
           'comentarios.createdAt': {
@@ -526,35 +561,27 @@ async eliminarComentario(
           totalComentarios: { $sum: 1 }
         }
       },
-      {
-        $sort: { totalComentarios: -1 }
-      }
+      { $sort: { totalComentarios: -1 } }
     ]);
   }
+
   async verificarAdmin(usuarioId: string) {
-  if (!Types.ObjectId.isValid(usuarioId)) {
-    throw new ForbiddenException('Usuario no autorizado');
+    if (!Types.ObjectId.isValid(usuarioId)) {
+      throw new ForbiddenException('Usuario no autorizado');
+    }
+
+    const usuario = await this.usuarioModel
+      .findById(usuarioId)
+      .select('rol')
+      .lean()
+      .exec();
+
+    if (!usuario || !['admin', 'administrador'].includes(usuario.rol)) {
+      throw new ForbiddenException(
+        'Solamente un administrador puede consultar las estadísticas'
+      );
+    }
+
+    return true;
   }
-
-  const usuario = await this.usuarioModel
-    .findById(usuarioId)
-    .select('rol')
-    .lean()
-    .exec();
-
-  if (!usuario || !['admin', 'administrador'].includes(usuario.rol)) {
-    throw new ForbiddenException(
-      'Solamente un administrador puede consultar las estadísticas'
-    );
-  }
-
-  return true;
 }
-
-
-
-
-}
- 
-
-
