@@ -296,5 +296,29 @@
   .acciones-nav {
     justify-content: center;
   }
+  .estado-scroll,
+.fin-publicaciones {
+  text-align: center;
+  padding: 18px;
+  color: #607d8b;
+  font-size: 15px;
+}
+
+.sentinel-scroll {
+  height: 20px;
+  width: 100%;
+}
+.estado-scroll,
+.fin-publicaciones {
+  text-align: center;
+  padding: 18px;
+  color: #607d8b;
+  font-size: 15px;
+}
+
+.sentinel-scroll {
+  height: 20px;
+  width: 100%;
+}
   
 }
