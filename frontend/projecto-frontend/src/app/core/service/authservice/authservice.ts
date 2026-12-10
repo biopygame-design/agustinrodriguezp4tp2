@@ -205,5 +205,17 @@ async activarUsuario(usuarioId: string) {
     )
   );
 }
+obtenerEstadisticasIniciosSesion(): Observable<any[]> {
+  const token = localStorage.getItem('token');
+
+  const headers = {
+    Authorization: `Bearer ${token}`
+  };
+
+  return this.http.get<any[]>(
+    `${this.apiUrl}/auth/estadisticas/inicios-sesion`,
+    { headers }
+  );
+}
 
 }

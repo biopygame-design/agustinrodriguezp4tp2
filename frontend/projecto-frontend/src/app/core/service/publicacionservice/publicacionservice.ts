@@ -139,5 +139,59 @@ eliminarLike(postId: string, usuarioId: string): Observable<any> {
       { headers, params }
     );
   }
+    // 👁️ VISITAS A PERFILES
+  obtenerVisitasPerfil(
+    fechaInicio: string,
+    fechaFin: string
+  ): Observable<any[]> {
+    const token = localStorage.getItem('token');
 
+    const headers = {
+      Authorization: `Bearer ${token}`
+    };
+
+    const params = new HttpParams()
+      .set('fechaInicio', fechaInicio)
+      .set('fechaFin', fechaFin);
+
+    return this.http.get<any[]>(
+      `${this.apiUrl}/estadisticas/visitas-perfil`,
+      { headers, params }
+    );
+  }
+
+  // ❤️ ME GUSTA POR DÍA
+  obtenerLikesPorDia(
+    fechaInicio: string,
+    fechaFin: string
+  ): Observable<any[]> {
+    const token = localStorage.getItem('token');
+
+    const headers = {
+      Authorization: `Bearer ${token}`
+    };
+
+    const params = new HttpParams()
+      .set('fechaInicio', fechaInicio)
+      .set('fechaFin', fechaFin);
+
+    return this.http.get<any[]>(
+      `${this.apiUrl}/estadisticas/likes-por-dia`,
+      { headers, params }
+    );
+  }
+  // 📊 ESTADÍSTICAS DE INICIOS DE SESIÓN
+// 📊 ESTADÍSTICAS DE INICIOS DE SESIÓN
+obtenerEstadisticasIniciosSesion(): Observable<any[]> {
+  const token = localStorage.getItem('token');
+
+  const headers = {
+    Authorization: `Bearer ${token}`
+  };
+
+  return this.http.get<any[]>(
+    `${this.apiUrl}/auth/estadisticas/inicios-sesion`,
+    { headers }
+  );
+}
 }
