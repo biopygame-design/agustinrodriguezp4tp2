@@ -34,6 +34,7 @@ export class Usuario extends Document {
 
   @Prop({ default: 0 })
 cantidadIniciosSesion: number;
+
   
 }
 

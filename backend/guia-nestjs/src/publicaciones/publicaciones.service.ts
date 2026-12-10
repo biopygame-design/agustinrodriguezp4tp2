@@ -12,6 +12,7 @@ import { Model, Types } from 'mongoose';
 import { Publicacion } from './publicaciones.schema';
 import { Usuario } from '../usuarios/usuario.schema';
 import { VisitaPerfil } from './visita-perfil.schema/visita-perfil.schema';
+import { LikeRegistro } from './like-registro.schema/like-registro.schema';
 
 @Injectable()
 export class PublicacionesService {
@@ -23,7 +24,10 @@ export class PublicacionesService {
     private readonly usuarioModel: Model<Usuario>,
 
     @InjectModel(VisitaPerfil.name)
-    private readonly visitaPerfilModel: Model<VisitaPerfil>
+    private readonly visitaPerfilModel: Model<VisitaPerfil>,
+
+    @InjectModel(LikeRegistro.name)
+    private readonly likeRegistroModel: Model<LikeRegistro>
   ) {}
 
   async listar(
@@ -208,7 +212,7 @@ export class PublicacionesService {
     };
   }
 
-  // Registrar visita al perfil de otro usuario
+  // REGISTRAR VISITA AL PERFIL DE OTRO USUARIO
   async registrarVisitaPerfil(
     visitanteId: string,
     perfilVisitadoId: string
@@ -220,7 +224,11 @@ export class PublicacionesService {
       throw new BadRequestException('IDs inválidos');
     }
 
-    if (visitanteId === perfilVisitadoId) {
+    if (
+      new Types.ObjectId(visitanteId).equals(
+        new Types.ObjectId(perfilVisitadoId)
+      )
+    ) {
       return {
         mensaje: 'No se registran visitas al propio perfil'
       };
@@ -244,8 +252,17 @@ export class PublicacionesService {
     };
   }
 
-  // POST: agregar Me gusta
+  // AGREGAR ME GUSTA Y REGISTRARLO PARA ESTADÍSTICAS
+ 
+  // AGREGAR ME GUSTA Y REGISTRARLO PARA ESTADÍSTICAS
   async agregarLike(postId: string, usuarioId: string) {
+    console.log('========== DEBUG LIKE ==========');
+    console.log('POST ID recibido:', postId);
+    console.log('USUARIO ID recibido:', usuarioId);
+    console.log('POST válido:', Types.ObjectId.isValid(postId));
+    console.log('USUARIO válido:', Types.ObjectId.isValid(usuarioId));
+    console.log('================================');
+
     if (
       !Types.ObjectId.isValid(postId) ||
       !Types.ObjectId.isValid(usuarioId)
@@ -259,7 +276,8 @@ export class PublicacionesService {
     const publicacion = await this.publicacionModel.findOneAndUpdate(
       {
         _id: objectPostId,
-        activo: { $ne: false }
+        activo: { $ne: false },
+        me_gusta: { $ne: objectUsuarioId }
       },
       {
         $addToSet: { me_gusta: objectUsuarioId }
@@ -268,13 +286,30 @@ export class PublicacionesService {
     );
 
     if (!publicacion) {
-      throw new NotFoundException('Publicación no encontrada');
+      const existente = await this.publicacionModel.findOne({
+        _id: objectPostId,
+        activo: { $ne: false }
+      });
+
+      if (!existente) {
+        throw new NotFoundException('Publicación no encontrada');
+      }
+
+      console.log('El usuario ya había dado Me gusta.');
+      return existente;
     }
+
+    const registro = await this.likeRegistroModel.create({
+      usuario: objectUsuarioId,
+      publicacion: objectPostId
+    });
+
+    console.log('LIKE REGISTRADO:', registro._id);
 
     return publicacion;
   }
 
-  // DELETE: quitar Me gusta
+  // QUITAR ME GUSTA
   async eliminarLike(postId: string, usuarioId: string) {
     if (
       !Types.ObjectId.isValid(postId) ||
@@ -477,6 +512,7 @@ export class PublicacionesService {
     return { inicio, fin };
   }
 
+  // ESTADÍSTICAS: PUBLICACIONES POR USUARIO
   async estadisticasPublicacionesPorUsuario(
     fechaInicio: string,
     fechaFin: string
@@ -512,6 +548,7 @@ export class PublicacionesService {
     });
   }
 
+  // ESTADÍSTICAS: CANTIDAD TOTAL DE COMENTARIOS
   async estadisticasCantidadComentarios(
     fechaInicio: string,
     fechaFin: string
@@ -537,6 +574,7 @@ export class PublicacionesService {
     };
   }
 
+  // ESTADÍSTICAS: COMENTARIOS POR PUBLICACIÓN
   async estadisticasComentariosPorPublicacion(
     fechaInicio: string,
     fechaFin: string
@@ -565,6 +603,7 @@ export class PublicacionesService {
     ]);
   }
 
+  // VERIFICAR ADMINISTRADOR
   async verificarAdmin(usuarioId: string) {
     if (!Types.ObjectId.isValid(usuarioId)) {
       throw new ForbiddenException('Usuario no autorizado');
@@ -583,5 +622,116 @@ export class PublicacionesService {
     }
 
     return true;
+  }
+
+  // ESTADÍSTICAS: VISITAS RECIBIDAS POR PERFIL
+  async estadisticasVisitasPerfil(
+    fechaInicio: string,
+    fechaFin: string
+  ) {
+    const { inicio, fin } = this.obtenerRangoFechas(
+      fechaInicio,
+      fechaFin
+    );
+
+    const resultados = await this.visitaPerfilModel.aggregate<{
+      _id: Types.ObjectId;
+      totalVisitas: number;
+    }>([
+      {
+        $match: {
+          createdAt: {
+            $gte: inicio,
+            $lte: fin
+          },
+          $expr: {
+            $ne: ['$visitante', '$perfilVisitado']
+          }
+        }
+      },
+      {
+        $group: {
+          _id: '$perfilVisitado',
+          totalVisitas: { $sum: 1 }
+        }
+      },
+      {
+        $sort: {
+          totalVisitas: -1
+        }
+      }
+    ]);
+
+    const resultadosConUsuarios: any[] =
+      await this.visitaPerfilModel.populate(
+        resultados as any[],
+        {
+          path: '_id',
+          model: Usuario.name,
+          select: 'nombre apellido nombre_usuario'
+        }
+      );
+
+    return resultadosConUsuarios.map((resultado: any) => ({
+      usuario: resultado._id,
+      totalVisitas: resultado.totalVisitas
+    }));
+  }
+
+  // ESTADÍSTICAS: ME GUSTA POR DÍA
+  async estadisticasLikesPorDia(
+    fechaInicio: string,
+    fechaFin: string
+  ) {
+    const inicio = /^\d{4}-\d{2}-\d{2}$/.test(fechaInicio)
+      ? new Date(`${fechaInicio}T00:00:00.000-03:00`)
+      : new Date(fechaInicio);
+
+    const fin = /^\d{4}-\d{2}-\d{2}$/.test(fechaFin)
+      ? new Date(`${fechaFin}T23:59:59.999-03:00`)
+      : new Date(fechaFin);
+
+    if (
+      isNaN(inicio.getTime()) ||
+      isNaN(fin.getTime()) ||
+      inicio > fin
+    ) {
+      throw new BadRequestException('Rango de fechas inválido');
+    }
+
+    return await this.likeRegistroModel.aggregate([
+      {
+        $match: {
+          createdAt: {
+            $gte: inicio,
+            $lte: fin
+          }
+        }
+      },
+      {
+        $group: {
+          _id: {
+            $dateToString: {
+              format: '%Y-%m-%d',
+              date: '$createdAt',
+              timezone: 'America/Argentina/Buenos_Aires'
+            }
+          },
+          totalLikes: { $sum: 1 }
+        }
+      },
+      {
+        $project: {
+          _id: 0,
+          fecha: '$_id',
+          totalLikes: 1
+        }
+      },
+      {
+        $sort: {
+          fecha: 1
+        }
+      }
+    ]);
   }
 }

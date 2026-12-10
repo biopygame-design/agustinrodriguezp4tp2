@@ -82,7 +82,7 @@ export class PublicacionesController {
     );
   }
 
-  // ESTADÍSTICAS: publicaciones por usuario
+  // ESTADÍSTICAS: PUBLICACIONES POR USUARIO
   @Get('estadisticas/publicaciones-por-usuario')
   @UseGuards(AuthGuard)
   async publicacionesPorUsuario(
@@ -98,7 +98,7 @@ export class PublicacionesController {
     );
   }
 
-  // ESTADÍSTICAS: cantidad total de comentarios
+  // ESTADÍSTICAS: CANTIDAD TOTAL DE COMENTARIOS
   @Get('estadisticas/cantidad-comentarios')
   @UseGuards(AuthGuard)
   async cantidadComentarios(
@@ -114,7 +114,7 @@ export class PublicacionesController {
     );
   }
 
-  // ESTADÍSTICAS: comentarios por publicación
+  // ESTADÍSTICAS: COMENTARIOS POR PUBLICACIÓN
   @Get('estadisticas/comentarios-por-publicacion')
   @UseGuards(AuthGuard)
   async comentariosPorPublicacion(
@@ -125,6 +125,38 @@ export class PublicacionesController {
     await this.validarAdmin(req);
 
     return this.publicacionesService.estadisticasComentariosPorPublicacion(
+      fechaInicio,
+      fechaFin
+    );
+  }
+
+  // ESTADÍSTICAS: VISITAS RECIBIDAS POR PERFIL
+  @Get('estadisticas/visitas-perfil')
+  @UseGuards(AuthGuard)
+  async visitasPerfil(
+    @Query('fechaInicio') fechaInicio: string,
+    @Query('fechaFin') fechaFin: string,
+    @Req() req: any
+  ) {
+    await this.validarAdmin(req);
+
+    return this.publicacionesService.estadisticasVisitasPerfil(
+      fechaInicio,
+      fechaFin
+    );
+  }
+
+  // ESTADÍSTICAS: ME GUSTA POR DÍA
+  @Get('estadisticas/likes-por-dia')
+  @UseGuards(AuthGuard)
+  async likesPorDia(
+    @Query('fechaInicio') fechaInicio: string,
+    @Query('fechaFin') fechaFin: string,
+    @Req() req: any
+  ) {
+    await this.validarAdmin(req);
+
+    return this.publicacionesService.estadisticasLikesPorDia(
       fechaInicio,
       fechaFin
     );
@@ -217,6 +249,7 @@ export class PublicacionesController {
     );
   }
 
+  // VALIDAR ADMINISTRADOR
   private async validarAdmin(req: any) {
     const usuarioId = req.user?.sub || req.user?.id || req.user?._id;
 
