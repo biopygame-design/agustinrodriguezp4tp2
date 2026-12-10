@@ -2,7 +2,7 @@
 <div class="dashboard-estadisticas">
 
   <h1>Dashboard de estadísticas</h1>
-  <p class="subtitulo">Consultá la actividad de las publicaciones y comentarios.</p>
+  <p class="subtitulo">Consultá la actividad de las publicaciones, comentarios y usuarios.</p>
 
   <!-- FILTRO DE FECHAS -->
   <section class="filtros">
@@ -83,6 +83,45 @@
           [type]="'bar'"
           [data]="comentariosPorPublicacion"
           [options]="opcionesComentariosPublicacion">
+        </canvas>
+      </div>
+    </div>
+
+    <!-- NUEVO: INICIOS DE SESIÓN -->
+    <div class="grafico">
+      <h2>Inicios de sesión por usuario</h2>
+      <div class="contenedor-chart">
+        <canvas
+          baseChart
+          [type]="'bar'"
+          [data]="iniciosSesionPorUsuario"
+          [options]="opcionesIniciosSesion">
+        </canvas>
+      </div>
+    </div>
+
+    <!-- NUEVO: VISITAS A PERFILES -->
+    <div class="grafico">
+      <h2>Visitas a perfiles</h2>
+      <div class="contenedor-chart">
+        <canvas
+          baseChart
+          [type]="'bar'"
+          [data]="visitasPorPerfil"
+          [options]="opcionesVisitas">
+        </canvas>
+      </div>
+    </div>
+
+    <!-- NUEVO: LIKES POR DÍA -->
+    <div class="grafico grafico-completo">
+      <h2>Me gusta por día</h2>
+      <div class="contenedor-chart">
+        <canvas
+          baseChart
+          [type]="'line'"
+          [data]="likesPorDia"
+          [options]="opcionesLikes">
         </canvas>
       </div>
     </div>
