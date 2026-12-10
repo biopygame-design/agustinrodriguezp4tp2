@@ -84,35 +84,29 @@ leDioLike(): boolean {
 
   
 darLike(): void {
-  // Evita que se envíen varias peticiones simultáneas
+  console.log('❤️ CLICK EN DAR LIKE');
+
   if (this.likeEnProceso) return;
 
-  let currentUser = this.authService.currentUserData() as {
-    _id?: string;
-    id?: string;
-  } | null;
-
-  // Si no está en el signal, lo recuperamos del localStorage
-  if (!currentUser) {
-    const savedUser = localStorage.getItem('usuario');
-
-    if (savedUser) {
-      try {
-        currentUser = JSON.parse(savedUser);
-      } catch {
-        console.error('No se pudo recuperar el usuario');
-        return;
-      }
-    }
-  }
+  const currentUser = this.obtenerUsuarioActual();
 
   const usuarioId = currentUser?._id || currentUser?.id;
-  const postId = this.post()._id || this.post().id;
+  const postActual = this.post();
+  const postId = postActual?._id || postActual?.id;
 
-  if (!usuarioId || !postId) return;
+  console.log('USUARIO ID:', usuarioId);
+  console.log('PUBLICACION COMPLETA:', postActual);
+  console.log('POST ID:', postId);
 
-  // Si ya tiene like, lo elimina. Si no, lo agrega.
+  if (!usuarioId || !postId) {
+    console.error('FALTA EL ID DEL USUARIO O DE LA PUBLICACIÓN');
+    return;
+  }
+
   const yaTieneLike = this.leDioLike();
+
+  console.log('YA TIENE LIKE:', yaTieneLike);
+  console.log('ENVIANDO PETICIÓN AL BACKEND...');
 
   this.likeEnProceso = true;
 
@@ -121,21 +115,19 @@ darLike(): void {
     : this.publicacionesService.agregarLike(postId, usuarioId);
 
   peticion
-    .pipe(
-      finalize(() => {
-        this.likeEnProceso = false;
-      })
-    )
+    .pipe(finalize(() => {
+      this.likeEnProceso = false;
+    }))
     .subscribe({
-      next: () => {
+      next: (respuesta) => {
+        console.log('RESPUESTA DEL BACKEND:', respuesta);
         this.refresh.emit();
       },
       error: (err) => {
-        console.error('Error al actualizar Me gusta:', err);
+        console.error('ERROR HTTP:', err);
       }
     });
 }
-
 
   // Mostrar el modal de confirmación
 confirmarEliminar(): void {
